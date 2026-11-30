@@ -132,10 +132,13 @@ oc --instance newproject --copy-config-from baseconfig
 oc --instance newproject --copy-config-from baseconfig --force
 ```
 
-The following config files are copied:
-- `~/.config/opencode/opencode.json` - opencode configuration
-- `~/.gitconfig` - git configuration (user name, email, signing settings)
-- `~/.bash_history` - shell history
+The paths copied are listed in the `OC_COPY_PATHS` array at the top of
+`scripts/opencode-sandbox.sh` (directories are copied recursively):
+`~/.config/opencode/`, `~/.config/git/`, `~/.gitconfig`,
+`~/.local/state/opencode/model.json`, `~/.bashrc`, `~/.profile` and
+`~/.bash_history`. Paths that don't exist in the source are reported as
+`skipped (not found)`; if nothing at all could be copied, `oc` exits with an
+error. Session data (database, snapshots, logs, caches) is not copied.
 
 If a name is provided to `--copy-config-from`, it must refer to an existing
 explicit instance volume (e.g. `--copy-config-from default` requires
@@ -150,7 +153,7 @@ The copy operation shows which files were copied.
 | `--no-pull` | Skip pre-pulling the image |
 | `--instance NAME` | Use an explicitly named instance for isolation |
 | `--copy-config-from [NAME]` | Copy config files from an instance; omit NAME to copy from the legacy unsuffixed default |
-| `--force` | Allow copying config to an existing volume (overwrites files) |
+| `--force` | Allow copying config to an existing volume (overwrites files); requires `--copy-config-from` |
 
 ### Passing options to podman
 

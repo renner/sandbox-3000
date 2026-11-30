@@ -1,6 +1,21 @@
 # Default image to pull; overridden by OC_IMAGE env var, or --no-pull flag.
 : "${OC_IMAGE:=ghcr.io/renner/opencode-sandbox:latest}"
 
+# Paths (relative to the home directory) copied by --copy-config-from.
+# Directories are copied recursively. Edit this list to taste; session data
+# (opencode.db, snapshots, logs, caches) is deliberately left out.
+if [ "${#OC_COPY_PATHS[@]}" -eq 0 ]; then
+  OC_COPY_PATHS=(
+    .config/opencode
+    .config/git
+    .gitconfig
+    .local/state/opencode/model.json
+    .bashrc
+    .profile
+    .bash_history
+  )
+fi
+
 oc() {
   local rc
   local -a podman_args=()
@@ -92,6 +107,41 @@ oc() {
     container_name="opencode-sandbox"
   fi
 
+  if [ "$force" -eq 1 ] && [ "$copy_from_set" -eq 0 ]; then
+    echo "oc: --force only makes sense together with --copy-config-from" >&2
+    return 2
+  fi
+
+  # Validate the copy request up front, before touching ssh-agent or the network
+  local source_desc target_desc
+  if [ "$copy_from_set" -eq 1 ]; then
+    if [ -n "$copy_from" ]; then
+      source_volume="opencode-home-${copy_from}"
+      source_desc="instance '$copy_from'"
+    else
+      source_volume="opencode-home"
+      source_desc="legacy default"
+    fi
+    if [ "$instance_set" -eq 1 ]; then
+      target_desc="instance '${instance}'"
+    else
+      target_desc="legacy default"
+    fi
+
+    if ! podman volume inspect "$source_volume" >/dev/null 2>&1; then
+      echo "oc: source $source_desc (volume $source_volume) does not exist" >&2
+      return 1
+    fi
+    if [ "$source_volume" = "$volume" ]; then
+      echo "oc: source and target are the same volume ($volume)" >&2
+      return 1
+    fi
+    if [ "$force" -eq 0 ] && podman volume inspect "$volume" >/dev/null 2>&1; then
+      echo "oc: volume $volume already exists; use --force to overwrite config files" >&2
+      return 1
+    fi
+  fi
+
   # Start ssh-agent if nothing is listening on the socket
   SSH_AUTH_SOCK="$sock" ssh-add -l >/dev/null 2>&1
   rc=$?
@@ -121,62 +171,28 @@ oc() {
     esac
   done < <(podman secret ls --format '{{.Name}}' 2>/dev/null)
 
-  # Copy config from a template instance if requested
+  # Copy config from a template instance if requested. Source is mounted
+  # read-only; only the allowlisted paths (files or directories) are copied.
   if [ "$copy_from_set" -eq 1 ]; then
-    # Determine source volume
-    if [ -n "$copy_from" ]; then
-      source_volume="opencode-home-${copy_from}"
-    else
-      source_volume="opencode-home"
-    fi
-
-    # Check source exists
-    if ! podman volume inspect "$source_volume" >/dev/null 2>&1; then
-      if [ -n "$copy_from" ]; then
-        echo "oc: source instance '$copy_from' (volume $source_volume) does not exist" >&2
-      else
-        echo "oc: legacy source volume $source_volume does not exist" >&2
-      fi
-      return 1
-    fi
-
-    # Check if destination exists and requires --force
-    local dest_exists=0
-    if podman volume inspect "$volume" >/dev/null 2>&1; then
-      dest_exists=1
-      if [ "$force" -eq 0 ]; then
-        echo "oc: volume $volume already exists; use --force to overwrite config files" >&2
+    echo "oc: copying config from $source_desc to $target_desc" >&2
+    podman run --rm --userns=keep-id:uid=1000,gid=1000 \
+      -v "$source_volume":/src:ro -v "$volume":/dst "$image" \
+      sh -c '
+        n=0
+        for p in "$@"; do
+          if [ -e "/src/$p" ]; then
+            (cd /src && cp -a --parents "$p" /dst/) || exit 1
+            echo "  copied: $p" >&2
+            n=$((n + 1))
+          else
+            echo "  skipped (not found): $p" >&2
+          fi
+        done
+        [ "$n" -gt 0 ] || { echo "oc: nothing to copy" >&2; exit 1; }
+      ' sh "${OC_COPY_PATHS[@]}" || {
+        echo "oc: copying config failed" >&2
         return 1
-      fi
-    fi
-
-    # Determine what to copy
-    local desc
-    if [ -n "$copy_from" ]; then
-      desc="instance '$copy_from'"
-    else
-      desc="legacy default"
-    fi
-    local target_desc
-    if [ "$instance_set" -eq 1 ]; then
-      target_desc="instance '${instance}'"
-    else
-      target_desc="legacy default"
-    fi
-
-    echo "oc: copying config files from $desc to $target_desc" >&2
-
-    # Copy only specific config files
-    podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$source_volume":/src:ro -v "$volume":/dst "$image" sh -c '
-      for f in .config/opencode/opencode.json .gitconfig .bash_history; do
-        if [ -f "/src/$f" ]; then
-          df=$(dirname "/dst/$f")
-          mkdir -p "$df"
-          cp "/src/$f" "/dst/$f"
-          echo "  copied: $f" >&2
-        fi
-      done
-    '
+      }
   fi
 
   podman run --rm -it \

@@ -8,7 +8,8 @@ RUN zypper --non-interactive refresh && \
       unzip zip bzip2 zstd \
       tree fd sqlite3 \
       lsof iproute2 psmisc socat rsync \
-      gh ast-grep ShellCheck shfmt just git-delta && \
+      gh ast-grep ShellCheck shfmt just git-delta \
+      nodejs nodejs-npm && \
     zypper clean --all
 
 ENV OPENCODE_INSTALL_DIR=/usr/local/bin

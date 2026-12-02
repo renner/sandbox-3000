@@ -96,7 +96,7 @@ oc() {
     esac
   done
 
-  local sock volume container_name source_volume
+  local sock volume container_name source_volume target_existed=0
   if [ "$instance_set" -eq 1 ]; then
     sock="$XDG_RUNTIME_DIR/agent-sandbox-${instance}.sock"
     volume="opencode-home-${instance}"
@@ -136,9 +136,15 @@ oc() {
       echo "oc: source and target are the same volume ($volume)" >&2
       return 1
     fi
-    if [ "$force" -eq 0 ] && podman volume inspect "$volume" >/dev/null 2>&1; then
-      echo "oc: volume $volume already exists; use --force to overwrite config files" >&2
-      return 1
+    # Remember whether the target already existed: podman auto-creates a named
+    # volume on first mount, so a failed copy into a fresh instance has to
+    # remove that volume again to keep retries clean.
+    if podman volume inspect "$volume" >/dev/null 2>&1; then
+      target_existed=1
+      if [ "$force" -eq 0 ]; then
+        echo "oc: volume $volume already exists; use --force to overwrite config files" >&2
+        return 1
+      fi
     fi
   fi
 
@@ -191,6 +197,15 @@ oc() {
         [ "$n" -gt 0 ] || { echo "oc: nothing to copy" >&2; exit 1; }
       ' sh "${OC_COPY_PATHS[@]}" || {
         echo "oc: copying config failed" >&2
+        # Only clean up a volume this run created; never remove one that
+        # already existed, since --force may have partially overwritten it.
+        if [ "$target_existed" -eq 0 ] && podman volume inspect "$volume" >/dev/null 2>&1; then
+          if podman volume rm --force "$volume" >/dev/null 2>&1; then
+            echo "oc: removed newly created volume $volume after failed copy" >&2
+          else
+            echo "oc: could not remove newly created volume $volume; remove it with: podman volume rm $volume" >&2
+          fi
+        fi
         return 1
       }
   fi

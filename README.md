@@ -146,7 +146,10 @@ explicit instance volume (e.g. `--copy-config-from default` requires
 If the source volume does not exist, `oc` exits with an error.
 
 Copying to an existing volume requires `--force` to confirm overwriting files.
-The copy operation shows which files were copied.
+The copy operation shows which files were copied. If a copy into a fresh
+instance fails, `oc` removes the volume it just auto-created for that instance
+so you can retry from a clean state; volumes that already existed are never
+removed, even on failure.
 
 | Option | Effect |
 | --- | --- |

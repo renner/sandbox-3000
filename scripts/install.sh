@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-IMAGE="ghcr.io/renner/sandbox-3000:latest"
+IMAGE="${SDBX_IMAGE:-ghcr.io/renner/sandbox-3000:latest}"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sandbox-3000.sh"
 DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/shell"
 DEST="$DEST_DIR/sandbox-3000.sh"

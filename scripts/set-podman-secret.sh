@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create (or update) the podman secret oc_env_<VAR> that oc() injects into the
+# Create (or update) the podman secret sdbx_env_<VAR> that oc and cl inject into the
 # sandbox as the environment variable <VAR>.
 #
 #   ./set-podman-secret.sh PROVIDER_API_KEY
@@ -29,7 +29,7 @@ command -v podman >/dev/null 2>&1 || {
   exit 1
 }
 
-secret="oc_env_$var"
+secret="sdbx_env_$var"
 
 if [ -t 0 ]; then
   read -rsp "$var: " key
@@ -43,7 +43,7 @@ fi
 printf '%s' "$key" | podman secret create --replace "$secret" - >/dev/null
 unset key
 
-printf 'stored %s; opencode can read it as {env:%s}\n' "$secret" "$var"
+printf 'stored %s; the sandbox exposes it as $%s\n' "$secret" "$var"
 
 podman secret ls --format '{{.ID}}  {{.Name}}  {{.Driver}}  {{.UpdatedAt}}' |
   awk -v name="$secret" '$2 == name'

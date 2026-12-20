@@ -17,7 +17,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/opencode-sandbox
+  IMAGE: ghcr.io/${{ github.repository_owner }}/sandbox-3000
 
 jobs:
   build:

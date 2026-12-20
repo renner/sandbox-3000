@@ -28,7 +28,6 @@ if [ "${#SDBX_COPY_PATHS_CLAUDE[@]}" -eq 0 ]; then
     .claude/agents
     .claude/skills
     .claude/commands
-    .claude.json
     .config/git
     .gitconfig
     .bashrc

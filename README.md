@@ -156,7 +156,7 @@ The paths copied are listed in the `SDBX_COPY_PATHS_OPENCODE` and
 `~/.config/git/`, `~/.gitconfig`, `~/.local/state/opencode/model.json`,
 `~/.bashrc`, `~/.profile` and `~/.bash_history`. For Claude Code:
 `~/.claude/settings.json`, `CLAUDE.md`, `agents/`, `skills/` and `commands/`
-under `~/.claude/`, `~/.claude.json`, plus the same git and shell files. Paths
+under `~/.claude/`, plus the same git and shell files. Paths
 that don't exist in the source are reported as `skipped (not found)`; if
 nothing at all could be copied, the command exits with an error. Session data
 (databases, transcripts, logs, caches) is not copied, and neither are Claude

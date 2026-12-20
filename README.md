@@ -188,7 +188,7 @@ oc --podman-arg -p --podman-arg 4321:4321
 ```
 
 The `--podman-arg=VALUE` form works too. Use `--` to stop parsing if an
-opencode argument itself starts with `--podman-arg`. A dev server started
+agent argument itself starts with `--podman-arg`. A dev server started
 inside the container has to listen on `0.0.0.0` (not only `127.0.0.1`) for the
 published port to be reachable from the host.
 
@@ -334,7 +334,7 @@ project directory is mounted read-write.
 If you need a local build, run:
 
 ```sh
-podman build -t sandbox-3000 .
+podman build -t ghcr.io/renner/sandbox-3000:latest .
 ```
 
 The image is openSUSE Tumbleweed with `git`, `ripgrep`, `curl`, `tar`, `gzip`,

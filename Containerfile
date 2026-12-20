@@ -20,6 +20,17 @@ RUN curl -fsSL https://opencode.ai/v2/install -o /tmp/install.sh && \
     rm -rf /root/.opencode /tmp/install.sh && \
     opencode --version
 
+# Claude Code: native installer puts a symlink in ~/.local/bin pointing at the
+# real binary under ~/.local/share; copy the binary itself, then clean up.
+RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh && \
+    bash /tmp/claude-install.sh && \
+    install -m 0755 "$(readlink -f /root/.local/bin/claude)" /usr/local/bin/claude && \
+    rm -rf /root/.local /root/.claude /root/.claude.json /root/.cache /tmp/claude-install.sh && \
+    claude --version
+
+# Updates come from rebuilding the image, not from the agent at runtime.
+ENV DISABLE_AUTOUPDATER=1
+
 RUN useradd -m -u 1000 -s /bin/bash agent
 
 USER agent

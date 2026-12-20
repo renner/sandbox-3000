@@ -6,10 +6,11 @@
 
 set -euo pipefail
 
-IMAGE="ghcr.io/renner/opencode-sandbox:latest"
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/opencode-sandbox.sh"
+IMAGE="ghcr.io/renner/sandbox-3000:latest"
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sandbox-3000.sh"
 DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/shell"
-DEST="$DEST_DIR/opencode-sandbox.sh"
+DEST="$DEST_DIR/sandbox-3000.sh"
+OLD_DEST="$DEST_DIR/opencode-sandbox.sh"
 RC_FILE="$HOME/.bashrc"
 BEGIN_MARK="# >>> sandbox-3000 >>>"
 END_MARK="# <<< sandbox-3000 <<<"
@@ -25,12 +26,12 @@ Usage: $0 [--no-pull] [--rc-file FILE] [--uninstall]
   --rc-file FILE   shell startup file to hook into (default: ~/.bashrc)
   --uninstall      remove the function file and the startup file hook
 
-The shell function 'oc()' supports additional options:
+The shell functions 'oc' (opencode) and 'cl' (Claude Code) support:
   --no-pull        skip pulling the image for this session (use local build)
   --podman-arg X   pass argument X to 'podman run' (repeat as needed)
 
 Environment variables:
-  OC_IMAGE         override the default image name (default: ghcr.io/renner/opencode-sandbox:latest)
+  SDBX_IMAGE       override the default image name (default: ghcr.io/renner/sandbox-3000:latest)
 EOF
 }
 
@@ -44,13 +45,18 @@ check_prerequisites() {
     command -v "$cmd" >/dev/null 2>&1 || warn "'$cmd' not found in PATH"
   done
   [ -n "${XDG_RUNTIME_DIR:-}" ] || \
-    warn "XDG_RUNTIME_DIR is not set; oc() needs it for the ssh-agent socket"
+    warn "XDG_RUNTIME_DIR is not set; oc/cl need it for the ssh-agent socket"
 }
 
 install_function_file() {
   [ -f "$SRC" ] || die "cannot find $SRC"
   install -D -m 0644 "$SRC" "$DEST"
   say "installed $DEST"
+  # Before the rename the function file was called opencode-sandbox.sh.
+  if [ -f "$OLD_DEST" ]; then
+    rm -f "$OLD_DEST"
+    say "removed old $OLD_DEST"
+  fi
 }
 
 hook_present() {
@@ -58,16 +64,16 @@ hook_present() {
 }
 
 add_hook() {
+  # Always rewrite the block: older installs point it at opencode-sandbox.sh.
   if hook_present; then
-    say "hook already present in $RC_FILE"
-    return
+    remove_hook >/dev/null
   fi
   {
     # Keep a blank line between existing content and our block.
     [ -s "$RC_FILE" ] && printf '\n'
     printf '%s\n' "$BEGIN_MARK"
-    printf '%s\n' '[ -f "$HOME/.config/shell/opencode-sandbox.sh" ] && \'
-    printf '%s\n' '  . "$HOME/.config/shell/opencode-sandbox.sh"'
+    printf '%s\n' '[ -f "$HOME/.config/shell/sandbox-3000.sh" ] && \'
+    printf '%s\n' '  . "$HOME/.config/shell/sandbox-3000.sh"'
     printf '%s\n' "$END_MARK"
   } >> "$RC_FILE"
   say "added hook to $RC_FILE"
@@ -81,9 +87,21 @@ remove_hook() {
   local tmp
   tmp="$(mktemp)"
   awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
-    $0 == b { skip = 1; next }
-    skip && $0 == e { skip = 0; next }
-    !skip
+    BEGIN { prev = "" }
+    $0 == b {
+      # Found BEGIN_MARK - skip it; only print prev if it was not blank
+      if (prev != "") print prev
+      prev = ""
+      skip = 1
+      next
+    }
+    skip && $0 == e { skip = 0; prev = ""; next }
+    skip { next }
+    {
+      if (prev != "") print prev
+      prev = $0
+    }
+    END { if (prev != "") print prev }
   ' "$RC_FILE" > "$tmp"
   cat "$tmp" > "$RC_FILE"
   rm -f "$tmp"
@@ -101,7 +119,7 @@ pull_image() {
   command -v podman >/dev/null 2>&1 || return 0
   say "pulling $IMAGE"
   podman pull -q "$IMAGE" >/dev/null || \
-    warn "could not pull $IMAGE; oc() will retry on its next launch"
+    warn "could not pull $IMAGE; oc/cl will retry on its next launch"
 }
 
 while [ $# -gt 0 ]; do
@@ -121,9 +139,9 @@ done
 
 if [ "$do_uninstall" -eq 1 ]; then
   remove_hook
-  rm -f "$DEST"
+  rm -f "$DEST" "$OLD_DEST"
   say "removed $DEST"
-  say "left the opencode-home volume and ~/.ssh/agent_sandbox untouched"
+  say "left the sdbx-*-home and opencode-home volumes and ~/.ssh/agent_sandbox untouched"
   exit 0
 fi
 
@@ -132,4 +150,4 @@ install_function_file
 add_hook
 check_ssh_key
 [ "$do_pull" -eq 1 ] && pull_image
-say "done; open a new shell (or: . \"$DEST\") and run: oc"
+say "done; open a new shell (or: . \"$DEST\") and run: oc (opencode) or cl (Claude Code)"

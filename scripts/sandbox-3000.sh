@@ -199,7 +199,7 @@ _sdbx_run() {
   # variable is also defined with the new prefix.
   local -a extra=()
   local name var secrets legacy_seen=0
-  secrets=$(podman secret ls --format '{{.Name}}' 2>/dev/null)
+  secrets=$(podman secret ls --format '{{.Name}}' 2>/dev/null || true)
   while IFS= read -r name; do
     case $name in
       sdbx_env_?*) extra+=(--secret "$name,type=env,target=${name#sdbx_env_}") ;;
@@ -209,7 +209,7 @@ _sdbx_run() {
     case $name in
       oc_env_?*)
         var=${name#oc_env_}
-        if grep -qx "sdbx_env_$var" <<<"$secrets"; then
+        if grep -Fxq "sdbx_env_$var" <<<"$secrets"; then
           continue
         fi
         extra+=(--secret "$name,type=env,target=$var")
